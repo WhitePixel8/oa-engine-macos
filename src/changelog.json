@@ -1,0 +1,103 @@
+[
+  {
+    "version": "1.0.11",
+    "date": "2026-12-22",
+    "changes": [
+      "Minor technical fixes."
+    ]
+  },
+  {
+    "version": "1.0.10",
+    "date": "2026-12-22",
+    "changes": [
+      "Settings now includes a searchable guide to 44 shortcuts and mouse gestures.",
+      "Spectrum tooltips follow the pointer after zooming or moving the window."
+    ]
+  },
+  {
+    "version": "1.0.9",
+    "date": "2026-12-19",
+    "changes": [
+      "After preview and crossfader now work immediately after Analyze."
+    ]
+  },
+  {
+    "version": "1.0.8",
+    "date": "2026-12-19",
+    "changes": [
+      "A/B playback, live spectrum and improved LUFS normalization.",
+      "Better CPU and GPU scheduling.",
+      "Genre transfer hints and smoother Settings tabs."
+    ]
+  },
+  {
+    "version": "1.0.7",
+    "date": "2026-12-19",
+    "changes": [
+      "Open imported tracks directly in Tags, including files dropped into the analysis list.",
+      "Unload the author model and its reference data without removing your own training examples.",
+      "Auto Cue 10 aligns the beat grid with repeated attacks and corrects consistent tempo drift.",
+      "Keep more precise BPM values when exporting a new Rekordbox grid."
+    ]
+  },
+  {
+    "version": "1.0.6",
+    "date": "2026-12-18",
+    "changes": [
+      "Check saved API keys and open source settings directly from status bar warnings.",
+      "Review genre training counts and compare predictions with your own labels.",
+      "Reuse catalogue matches across sessions and respect Beatport rate limits.",
+      "Load the author model separately from personal training exports."
+    ]
+  },
+  {
+    "version": "1.0.5",
+    "date": "2026-12-16",
+    "changes": [
+      "Auto Cue now picks up softer opening kicks and uses the music around each transition to place hot cues at bass entrances, breaks and drops.",
+      "Auto Cue keeps manual hot cues and skips unreliable beat grids. Run Auto Cue again to update existing tracks.",
+      "Click a colored phrase above the waveform to jump to it. Follow the bar counter or use LOOP to repeat the current phrase."
+    ]
+  },
+  {
+    "version": "1.0.4",
+    "date": "2026-12-05",
+    "changes": [
+      "Fixed analysis of WAV files with damaged metadata."
+    ]
+  },
+  {
+    "version": "1.0.3",
+    "date": "2026-12-05",
+    "changes": [
+      "Fixed writing hot cues to a Rekordbox XML."
+    ]
+  },
+  {
+    "version": "1.0.2",
+    "date": "2026-12-05",
+    "changes": [
+      "All copies of a track are now imported; you decide about duplicates later.",
+      "Fixed a start error when the program was opened during an update."
+    ]
+  },
+  {
+    "version": "1.0.1",
+    "date": "2026-12-05",
+    "changes": [
+      "Much faster track import.",
+      "Fixed the window freezing during long scans.",
+      "Better stability and lower memory use."
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "date": "2026-11-20",
+    "changes": [
+      "First release of O.A. Engine.",
+      "Track analysis: BPM, key, genre from several sources and from the sound, energy, Auto Cue.",
+      "Export to genre folders and to Rekordbox XML, set builder, tag editor, converter, Ultimate Audio Enhancer.",
+      "Settings: program version, in-app update and this list of changes."
+    ]
+  }
+]
