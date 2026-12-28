@@ -25,8 +25,8 @@ from app_paths import install_dir
 from payment import ed25519
 
 MAX_BYTES = 2 * 1024 ** 3  # far above the real installer (~400 MB); stops a wrong link from filling the disk
-# the public half of the release key (the private half: %USERPROFILE%\.oa-engine\release-signing.key on the author's computer)
-UPDATE_PUBLIC_KEY = bytes.fromhex("a280fd13f1bb958e1add5a4ca8ebf196b2a8c3d6af512a79ae187d39e9eeb050")
+# the public half of the release key (the private half: OA_RELEASE_KEY on the signing computer)
+UPDATE_PUBLIC_KEY = bytes.fromhex("54ffeca2426cb698b2bc13a83348c5c28f484f4ba69db545979ab120e6ae26b9")
 
 
 def release_message(version: str, digest: str) -> bytes:
