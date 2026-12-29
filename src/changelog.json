@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.0.14",
+    "date": "2026-12-29",
+    "changes": [
+      "Genre learning now keeps more than 5,000 examples without removing earlier confirmations. Personal imports and backup restores support larger collections.",
+      "Improved training for larger libraries and translated the new Genre Lab controls in Data and accuracy.",
+      "Improved connectivity to account services on oaengine.app."
+    ]
+  },
+  {
     "version": "1.0.12",
     "date": "2026-12-28",
     "changes": [

@@ -87,7 +87,7 @@ export function parseLibraryBackup(value) {
     || !Array.isArray(document.genreLearningExamples)) {
     throw new TypeError("Формат резервной копии O.A. Engine не распознан.");
   }
-  if (document.tracks.length > 100_000 || document.playlists.length > 10_000 || document.genreLearningExamples.length > 5_000) {
+  if (document.tracks.length > 100_000 || document.playlists.length > 10_000) {
     throw new RangeError("В резервной копии слишком много записей.");
   }
   const tracks = document.tracks.map(validateTrack);

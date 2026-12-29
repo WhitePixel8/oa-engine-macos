@@ -67,17 +67,40 @@ def fit(audio, dsp, labels, secondary, weights, families, *, mask_missing=True):
     y = np.equal.outer(labels,classes).astype(float)
     sy = np.equal.outer(secondary,sec).astype(float)
     fy = np.equal.outer(families,groups).astype(float)
-    gram = kernel(v,z,v,z)
-    regularized = gram + np.diag(.48/weights)
-    coef = np.linalg.solve(regularized,np.hstack((y,sy,fy)))
-    if mask_missing and len(sec):
-        # An absent annotation is unknown, not evidence against every subgenre.
-        annotated = np.flatnonzero([bool(s) for s in secondary])
-        block = coef[:,len(classes):len(classes)+len(sec)]
-        block[:] = 0
-        block[annotated] = np.linalg.solve(regularized[np.ix_(annotated,annotated)], sy[annotated])
+    if len(v) > 2500:
+        # Nyström ridge regression. All rows contribute, with bounded working memory.
+        rng = np.random.default_rng(1476)
+        indices = rng.choice(len(v), 1800, replace=False)
+        ref, aux = v[indices], z[indices]
+        model.update(ref=ref, aux=aux)
+        prior = .48*kernel(ref,aux,ref,aux) + np.eye(len(ref))*1e-7
+        def solve(rows, targets):
+            lhs = prior.copy()
+            rhs = np.zeros((len(ref),targets.shape[1]))
+            for start in range(0,len(rows),512):
+                j = rows[start:start+512]
+                k = kernel(v[j],z[j],ref,aux)
+                kt = k.T * weights[j]
+                lhs += kt @ k
+                rhs += kt @ targets[j]
+            return np.linalg.solve(lhs,rhs)
+        coef = solve(np.arange(len(v)),np.hstack((y,sy,fy)))
+        if mask_missing and len(sec):
+            annotated = np.flatnonzero([bool(s) for s in secondary])
+            coef[:,len(classes):len(classes)+len(sec)] = solve(annotated,sy)
+    else:
+        gram = kernel(v,z,v,z)
+        regularized = gram + np.diag(.48/weights)
+        coef = np.linalg.solve(regularized,np.hstack((y,sy,fy)))
+        if mask_missing and len(sec):
+            # An absent annotation is unknown, not evidence against every subgenre.
+            annotated = np.flatnonzero([bool(s) for s in secondary])
+            block = coef[:,len(classes):len(classes)+len(sec)]
+            block[:] = 0
+            block[annotated] = np.linalg.solve(regularized[np.ix_(annotated,annotated)], sy[annotated])
+    family_counts = y.T @ fy
     model.update(classes=classes, second=sec, families=groups, coef=coef,
-                 familyIndex=np.array([np.argmax((y.T @ fy)[i]) for i in range(len(classes))]),
+                 familyIndex=np.argmax(family_counts,axis=1),
                  counts=y.sum(0),pairs=y.T @ sy)
     return model
 

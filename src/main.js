@@ -954,23 +954,29 @@ async function loadGenreLearningExamples() {
   renderGenreLearningStatus();
 }
 
-async function storeGenreLearningExamples(examples, { imported = false } = {}) {
+async function storeGenreLearningExamples(examples, { imported = false, authorConfirmed = false } = {}) {
   // the model learns from tracks only in «All Tracks»: genre fixes inside a genre tab of the base only move files (an imported database always goes in)
-  if (baseViewOpen() && !imported) return;
+  if (baseViewOpen() && !imported) {
+    if (authorConfirmed) throw new Error(t("Для обучения выберите треки во вкладке «Все треки»."));
+    return;
+  }
+  let labChanges = null;
   const validExamples = (examples ?? []).filter((example) => ["corrected", "source", "accepted"].includes(example?.kind));
   for (let offset = 0; offset < validExamples.length; offset += 25) {
     const batch = validExamples.slice(offset, offset + 25);
     const response = await fetch("/api/genre-learning", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ examples: batch })
+      body: JSON.stringify({ examples: batch, authorConfirmed })
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Не удалось сохранить жанровую память.");
+    if (Number.isInteger(payload.authorChanges)) labChanges = (labChanges ?? 0) + payload.authorChanges;
     // an import re-reads the whole memory once at the end: merging and redrawing the report after every 25 examples froze the window
     if (!imported) genreLearningExamples = mergeGenreLearningExamples(genreLearningExamples, batch);
   }
   if (!imported) renderGenreLearningStatus();
+  return labChanges;
 }
 
 async function removeGenreLearningExamples(fingerprints) {
@@ -1117,7 +1123,7 @@ async function rememberTrackGenre(track) {
   }
   const example = buildGenreLearningExample(track, "corrected");
   try {
-    await storeGenreLearningExamples([example]);
+    await storeGenreLearningExamples([example], { authorConfirmed: true });
     render();
     toast("Ручная пара «" + track.genre + (track.genreSecondary ? " / " + track.genreSecondary : "") + "» сохранена в локальной обучающей базе.");
     return true;
@@ -4550,9 +4556,10 @@ async function confirmSelectedTrackGenres() {
   }
   await Promise.all(selected.filter((track) => String(track.genre ?? "").trim()).map(saveTrack));
   let savedExamples = 0;
+  let labChanges = null;
   if (result.examples.length) {
     try {
-      await storeGenreLearningExamples(result.examples);
+      labChanges = await storeGenreLearningExamples(result.examples, { authorConfirmed: true });
       savedExamples = result.examples.length;
     } catch (error) {
       toast("Метки подтверждены, но не удалось записать их в локальную базу обучения: " + error.message, "warning");
@@ -4564,7 +4571,8 @@ async function confirmSelectedTrackGenres() {
     : "";
   const skippedNote = result.skippedCount ? " Без жанра пропущено: " + result.skippedCount + "." : "";
   const savedNote = savedExamples ? " В локальную базу сохранено: " + savedExamples + "." : "";
-  toast("Подтверждено жанров: " + result.confirmedCount + "." + savedNote + pendingNote + skippedNote);
+  const labNote = labChanges == null ? "" : " Genre Lab · " + t("Изменено") + " " + labChanges + ".";
+  toast("Подтверждено жанров: " + result.confirmedCount + "." + labNote + savedNote + pendingNote + skippedNote);
 }
 
 async function useSelectedLocalTrackGenres() {
@@ -4898,7 +4906,46 @@ async function refreshAuthorStatus() {
   elements.authorPackStatus.textContent = t(ready ? "Модель подключена и не входит в экспорт." : "Модель автора не подключена.");
 }
 
+let authorDraft = "";
+async function authorLabAction(action) {
+  const row = byId("author-lab");
+  const note = byId("author-lab-count");
+  const prepare = byId("author-prepare");
+  const publish = byId("author-publish");
+  const status = byId("genre-transfer-status");
+  if (action === "publish" && (!authorDraft || !window.confirm(t("Опубликовать модель для пользователей с доступом?")))) return;
+  prepare.disabled = publish.disabled = true;
+  if (action === "status") {
+    row.hidden = true;
+    row.style.display = "none";
+  } else {
+    status.textContent = action === "prepare" ? t("Обучение модели…") : t("Публикация модели…");
+  }
+  try {
+    const result = await exchangeGenreDatabase("author-" + action, { digest: authorDraft });
+    authorDraft = "";
+    if (action === "status") {
+      row.hidden = false;
+      row.style.display = "";
+      note.textContent = t("Примеров") + " · " + result.total + " · " + t("Без аудиопрофиля") + " · " + result.pending;
+    } else if (action === "prepare") {
+      authorDraft = result.digest;
+      note.textContent = t("Жанров") + " · " + result.styles + " · " + t("Примеров") + " · " + result.training;
+      status.textContent = t("Модель подготовлена локально. На сервер ничего не отправлено.");
+    } else {
+      status.textContent = t("Модель опубликована") + " · " + result.version.slice(0, 12);
+    }
+  } catch (error) {
+    authorDraft = "";
+    if (action !== "status" || !/Только для владельца|Нет локальной авторской базы/.test(error.message)) status.textContent = error.message;
+  } finally {
+    prepare.disabled = false;
+    publish.disabled = !authorDraft;
+  }
+}
+
 function openLocalDataDialog() {
+  void authorLabAction("status");
   byId("author-pack-unload").hidden = true;
   byId("genre-transfer-status").textContent = "";
   byId("export-genre-database").disabled = !genreLearningExamples.length;
@@ -4942,6 +4989,7 @@ async function transferGenres(action, file) {
     status.textContent = error instanceof SyntaxError ? t("Выберите файл личного обучения.") : error.message;
   } finally {
     buttons.forEach(button => { button.disabled = false; });
+    byId('author-publish').disabled = !authorDraft;
     byId("export-genre-database").disabled = !genreLearningExamples.length;
   }
 }
@@ -9321,6 +9369,8 @@ function wireEvents() {
       await transferGenres("unload");
     }
   });
+  byId("author-prepare").addEventListener("click", () => void authorLabAction("prepare"));
+  byId("author-publish").addEventListener("click", () => void authorLabAction("publish"));
   byId("export-genre-database").addEventListener("click", () => void transferGenres("export"));
   byId("import-genre-database").addEventListener("click", () => byId("genre-database-input").click());
   byId("genre-database-input").addEventListener("change", () => {

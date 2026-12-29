@@ -94,7 +94,7 @@ SYSTEM_RESOURCES_ENDPOINT = "/api/system/resources"
 SYSTEM_METRICS_ENDPOINT = "/api/system/metrics"
 SCANNER_JOBS_ENDPOINT = "/api/scanner/jobs"
 SCANNER_AUDIO_ENDPOINT = "/api/scanner/audio"
-APP_VERSION = "1.0.12"  # raise it for every release; programs older than the version set in the owner's panel show "update available"
+APP_VERSION = "1.0.14"  # raise it for every release; programs older than the version set in the owner's panel show "update available"
 MAX_JSON_BODY = 64 * 1024
 MAX_SUPPORT_LOG = 20_000  # characters of the program's own output attached to a bug report
 MAX_BACKUP_BODY = 100 * 1024 * 1024
@@ -919,7 +919,11 @@ class LocalAppHandler(SimpleHTTPRequestHandler):
                     self._send_json(200, {"removed": removed})
                 else:
                     saved = GENRE_LEARNING_STORE.upsert_many(payload.get("examples"))
-                    self._send_json(200, {"saved": saved})
+                    author_changes = None
+                    if payload.get("authorConfirmed") is True:
+                        from analysis.author_lab import confirm
+                        author_changes = confirm(ACCOUNT, payload["examples"])
+                    self._send_json(200, {"saved": saved, "authorChanges": author_changes})
                 return
             if request_path == SCANNER_JOBS_ENDPOINT:
                 try:
@@ -1237,7 +1241,11 @@ class LocalAppHandler(SimpleHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(payload, dict):
                 raise ValueError("The request body must be a JSON object.")
-            if action in ("genre-export","genre-import"):
+            if action in ("genre-author-status","genre-author-prepare","genre-author-publish"):
+                from analysis.author_lab import action as lab_action
+                status, result = lab_action(ACCOUNT, action.removeprefix("genre-author-"), payload)
+                self._send_json(status, result)
+            elif action in ("genre-export","genre-import"):
                 from analysis.genre_exchange import export_database,install_database
                 result = export_database(GENRE_LEARNING_STORE) if action=="genre-export" else install_database(GENRE_LEARNING_STORE,payload)
                 self._send_json(200,result)

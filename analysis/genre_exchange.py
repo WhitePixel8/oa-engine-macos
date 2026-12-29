@@ -19,7 +19,7 @@ def install_database(store, payload):
             or payload.get("version",1)!=1 or set(payload)-{"format","version","examples"}):
         raise ValueError("Выберите файл личного обучения.")
     rows = payload.get("examples")
-    if not isinstance(rows,list) or not 1<=len(rows)<=5000:
+    if not isinstance(rows,list) or not rows:
         raise ValueError("Неверное количество личных примеров.")
     clean = [validate_example(row) for row in rows]
     return {"changed":store.merge(clean,importing=True)}

@@ -7,10 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-
 from payment.genre_example import validate_example, _FINGERPRINT_PATTERN
-
-_MAX_EXAMPLES = 5000
 
 
 def _example_priority(example: dict[str, Any]) -> int:
@@ -76,9 +73,7 @@ class GenreLearningStore:
                 example["updated_at"] = time.time()
                 current[example["fingerprint"]] = example
                 changed += 1
-            if importing and len(current) > _MAX_EXAMPLES:
-                raise ValueError('В памяти больше 5000 записей. Импорт отменён без удаления правок.')
-            records = sorted(current.values(), key=lambda item: item["updated_at"])[-_MAX_EXAMPLES:]
+            records = sorted(current.values(), key=lambda item: item["updated_at"])
             self._write(records)
             return changed
 

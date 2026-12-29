@@ -985,6 +985,13 @@
           </div>
           <input id="genre-database-input" type="file" accept=".json,application/json" hidden>
         </section>
+        <section id="author-lab" class="genre-data-row" hidden style="display:none">
+          <div><h3>Genre Lab</h3><p id="author-lab-count"></p></div>
+          <div class="local-data-actions" style="flex-direction:column">
+            <button type="button" class="button button-outline" id="author-prepare">Подготовить модель</button>
+            <button type="button" class="button button-tape" id="author-publish" disabled>Опубликовать на сервере</button>
+          </div>
+        </section>
         <section class="genre-data-row">
           <div><h3>Модель автора</h3><p id="author-pack-status">Работает отдельно и не входит в экспорт.</p></div>
           <div class="local-data-actions" style="flex-direction:column">

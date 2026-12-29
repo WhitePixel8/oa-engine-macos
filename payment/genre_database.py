@@ -47,7 +47,7 @@ def inspect_model(raw):
                 raise ValueError("Неверный заголовок.")
             header = ast.literal_eval(buf[10:end].decode("ascii").strip())
             shape, dtype = header["shape"], header["descr"]
-            if not isinstance(shape, tuple) or len(shape)>2 or any(type(x)!=int or not 0<=x<=50000 for x in shape):
+            if not isinstance(shape, tuple) or len(shape)>2 or any(type(x)!=int or not 0<=x<=max(50000, len(buf)) for x in shape):
                 raise ValueError("Неверные размеры модели.")
             if name in {"classes","second","families","fingerprints","known","knownSub","sources","pairsText"}:
                 if not re.fullmatch(r"<U[1-9]\d{0,2}", dtype):
@@ -89,7 +89,7 @@ def validate(doc):
         if doc.get("format") != FORMAT or doc["version"] != 2:
             raise ValueError("Выберите экспорт базы Offline 2.")
         examples = doc["examples"]
-        if not isinstance(examples,list) or len(examples)>5000:
+        if not isinstance(examples,list):
             raise ValueError("Неверное число правок.")
         from .genre_example import validate_example
         result = dict(format=FORMAT, version=2, examples=[validate_example(x) for x in examples])

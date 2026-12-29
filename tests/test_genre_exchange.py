@@ -20,6 +20,16 @@ class GenreExchangeTests(unittest.TestCase):
         self.doc = dict(format=FORMAT,version=1,examples=[
             dict(fingerprint="a"*64,kind="corrected",primary="Pop",profile={"Pop":.9})])
 
+    def test_growing_memory_preserves_oldest_and_round_trips(self):
+        example = self.doc["examples"][0]
+        self.doc["examples"] = [dict(example, fingerprint=f"{i:064x}") for i in range(5000)]
+        install_database(self.store, self.doc)
+        self.store.upsert_many([dict(example, fingerprint=f"{5000:064x}")])
+        saved = json.loads(Path(export_database(self.store)["path"]).read_text("utf8"))
+        other = GenreLearningStore(self.root / "restored.json")
+        self.assertEqual(install_database(other, saved)["changed"], 5001)
+        self.assertEqual({r["fingerprint"] for r in other.load()}, {f"{i:064x}" for i in range(5001)})
+
     def test_import_preserves_local_edits_and_rolls_back_bad_batch(self):
         example = self.doc["examples"][0]
         self.store.upsert_many([{**example,"primary":"Disco"}])

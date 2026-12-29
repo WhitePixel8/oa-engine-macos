@@ -79,12 +79,13 @@ class RemoteBackend(PlatformReporter):
             return 0, {"error": "Адрес сервера аккаунтов должен начинаться с https://."}
         request = urllib.request.Request(self.base + route, method=method, data=json.dumps(payload).encode() if payload is not None else None)
         request.add_header("Content-Type", "application/json")
+        request.add_header("User-Agent", f"OA-Engine ({APP_PLATFORM})")
         for name, value in self.platform_headers(route).items():
             request.add_header(name, value)
         if token:
             request.add_header("Authorization", "Bearer " + token)
         try:
-            with urllib.request.urlopen(request, timeout=90 if route.endswith("/author-model") else 15) as response:
+            with urllib.request.urlopen(request, timeout=90 if route.endswith(("/author-model", "/author-publish")) else 15) as response:
                 result = json.loads(response.read() or b"{}")
                 self.record_success(route, response.status)
                 return response.status, result
