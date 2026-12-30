@@ -5,6 +5,9 @@ Remote mode: the same requests go over HTTPS to a copy of this folder running on
 """
 from __future__ import annotations
 
+import hashlib
+import secrets
+import tempfile
 import json
 import os
 import socket
@@ -68,15 +71,59 @@ class LocalBackend(PlatformReporter):
 class RemoteBackend(PlatformReporter):
     mode = "remote"
 
-    def __init__(self, base_url: str) -> None:
+    def __init__(self, base_url: str, directory: Path | None = None) -> None:
+        self.installation = ""
+        self.installation_id = ""
+        self.key_dir = directory
+        self.key_lock = threading.Lock()
         self.base = base_url.rstrip("/")
         parts = urlsplit(self.base)
         # the token and the licence travel here: only an encrypted connection (plain http only for a server on this very computer)
         self.usable = parts.scheme == "https" or (parts.scheme == "http" and (parts.hostname or "") in {"localhost", "127.0.0.1", "::1"})
 
+    def _load_installation(self):
+        # Scope the secret to this account server. Never write an unprotected key.
+        with self.key_lock:
+            if self.installation or self.key_dir is None:
+                return
+            folder = self.key_dir / "data"
+            folder.mkdir(parents=True, exist_ok=True)
+            key = folder / ("installation-" + hashlib.sha256(self.base.encode()).hexdigest()[:16] + ".bin")
+            if not key.exists():
+                blob = secure.seal(secrets.token_hex(32))
+                if not blob.startswith(secure.MARK):
+                    raise OSError("Protected storage unavailable")
+                with tempfile.NamedTemporaryFile(dir=folder, delete=False) as f:
+                    temp = Path(f.name)
+                    f.write(blob)
+                try:
+                    os.link(temp, key)
+                except FileExistsError:
+                    pass
+                finally:
+                    temp.unlink(missing_ok=True)
+            blob = key.read_bytes()
+            if not blob.startswith(secure.MARK):
+                raise ValueError("Unprotected installation key")
+            value = secure.unseal(blob)
+            if len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
+                raise ValueError("Invalid installation key")
+            self.installation_id = hashlib.sha256(value.encode()).hexdigest()
+            self.installation = value
+
     def call(self, method: str, route: str, payload: dict[str, Any] | None, token: str, client: str) -> tuple[int, dict[str, Any]]:
         if not self.usable:
             return 0, {"error": "Адрес сервера аккаунтов должен начинаться с https://."}
+        login = route in ("/api/account/password-login", "/api/account/verify")
+        if self.key_dir is not None and (token or login):
+            try:
+                self._load_installation()
+            except (ValueError, OSError):
+                return 503, {"error": "Не удалось открыть защищённый ключ установки. Проверьте доступ к хранилищу системы."}
+            if login:
+                payload = {**(payload or {}), "installation": self.installation}
+            if token:
+                token += "." + self.installation
         request = urllib.request.Request(self.base + route, method=method, data=json.dumps(payload).encode() if payload is not None else None)
         request.add_header("Content-Type", "application/json")
         request.add_header("User-Agent", f"OA-Engine ({APP_PLATFORM})")
@@ -103,7 +150,7 @@ class AccountAgent:
         self.config, self.directory = load_config(directory)
         self.service: AccountService | None = None
         if self.config.get("server_url"):
-            self.backend: LocalBackend | RemoteBackend = RemoteBackend(str(self.config["server_url"]))
+            self.backend: LocalBackend | RemoteBackend = RemoteBackend(str(self.config["server_url"]), self.directory)
         else:
             from .service import AccountService
             self.service = AccountService(self.directory, self.config)
@@ -147,7 +194,7 @@ class AccountAgent:
             self.config.update(fresh)  # the service shares this dict, so it sees the new values too
             if moved:
                 if self.config.get("server_url"):
-                    self.backend = RemoteBackend(str(self.config["server_url"]))
+                    self.backend = RemoteBackend(str(self.config["server_url"]), self.directory)
                 else:
                     from .service import AccountService
                     self.service = self.service or AccountService(self.directory, self.config)
@@ -224,6 +271,13 @@ class AccountAgent:
         account = session.get("account") or {}
         if not claims or not account.get("email") or claims.get("e") != account.get("email"):
             return None
+        if isinstance(self.backend, RemoteBackend):
+            try:
+                self.backend._load_installation()
+            except (ValueError, OSError):
+                return None
+            if not self.backend.installation_id or claims.get("i") != self.backend.installation_id:
+                return None
         return claims
 
     def licensed(self) -> bool:
@@ -256,6 +310,7 @@ class AccountAgent:
         return {
             "enforced": self.enforced,
             "mode": self.backend.mode,
+            "installationId": getattr(self.backend, "installation_id", "")[:10],
             "signedIn": bool(account),
             "account": account,
             "plans": plans or [],

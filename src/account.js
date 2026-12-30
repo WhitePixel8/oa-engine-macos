@@ -410,7 +410,7 @@ function cardBody() {
   const removePhoto = account?.avatar ? el("button", { class: "account-photo-remove", type: "button", title: "Убрать фото", "aria-label": "Убрать фото" }, "✕") : null;
   removePhoto?.addEventListener("click", () => void run(removePhoto, async () => { state = await api("POST", "avatar", { avatar: "" }); renderCard(true); renderAccountButton(); }));
   const identity = el("div", { class: "account-id" }, el("span", { class: "account-photo" }, photo, removePhoto), picker,
-    el("div", {}, el("strong", {}, account?.email || ""), el("small", {}, isActive() ? "подписка активна" : "нет подписки")));
+    el("div", {}, el("strong", {}, account?.email || ""), state.installationId ? el("small", {}, "ID · " + state.installationId) : "", el("small", {}, isActive() ? "подписка активна" : "нет подписки")));
   const settings = el("button", { class: "button button-quiet", type: "button", onclick: () => { closeCard(); document.getElementById("open-app-settings")?.click(); } }, "Настройки программы");
   const logout = el("button", { class: "button button-quiet", type: "button" }, "Выйти из аккаунта");
   logout.addEventListener("click", () => void run(logout, async () => {
