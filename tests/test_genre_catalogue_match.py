@@ -59,3 +59,25 @@ class TestBeatportMatch(unittest.TestCase):
         name = 'Alpha feat. Beta - Song (Original Mix) - 5A - 128.mp3'
         self.assertTrue(matches(name, dict(duration=240), card))
         self.assertFalse(matches(name.replace('Beta', 'Gamma'), dict(duration=240), card))
+
+    def test_version_family_requires_audio_agreement(self):
+        from analysis.beatport_archive import lookup
+        from types import SimpleNamespace
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            requests = []
+            def query(method, route, payload):
+                requests.append(payload)
+                return 200, {"hit":None,"related":["Afro House","Afro / Latin",123,180000,124]}
+            agent = SimpleNamespace(backend=SimpleNamespace(mode="remote"),
+                _session={"account":{"active":True,"email":"test@example.invalid"}},
+                model_file=lambda email:Path(tmp)/"model.bin", _signed_in=query)
+            track = dict(artist="Artist",title="Colours (Extended Mix)",duration=330,
+                         bpm=124,audioGenre="Afro House",online=True)
+            path = Path(tmp)/"missing.sqlite"
+            self.assertEqual(lookup(track,path,agent)["matchType"],"version-family")
+            self.assertIsNone(lookup(dict(track,bpm=140),path,agent))
+            self.assertIsNone(lookup(dict(track,audioGenre="Techno"),path,agent))
+            self.assertIsNone(lookup(dict(track,title="Colours (DJ Remix)"),path,agent))
+            self.assertEqual(len(requests),1)
+            self.assertEqual(set(requests[0]),{"key","related","ms"})

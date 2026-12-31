@@ -95,6 +95,41 @@ def revision(db):
     return db.execute("SELECT count(*),count(audio),(SELECT count(*) FROM history) FROM samples").fetchone()
 
 
+def _blend_secondary(model, rows):
+    """Reproduce the published conditional secondary ranking on full training sets."""
+    import numpy as np
+    from collections import Counter
+    from .genre_names import canonical_genre
+    from .genre_offline import kernel
+
+    if len(rows) != len(model["ref"]):
+        # The bounded-memory solver uses a subset of anchors, not one per sample.
+        return
+    labels = [canonical_genre(r[2].strip()) or "" for r in rows]
+    names = sorted(s for s, count in Counter(labels).items() if s and count >= 3)
+    if not names:
+        return
+    keep = np.isin(labels, names)
+    genres = np.asarray([r[1] for r in rows])[keep]
+    targets = np.equal.outer(np.asarray(labels)[keep], names).astype(float)
+    v, z = model["ref"][keep], model["aux"][keep]
+    gram = kernel(v, z, v, z) * (1 + np.equal.outer(genres, genres).astype(float))
+    weights = np.linalg.solve(gram + np.eye(len(v)) * .96, targets)
+    parents = np.equal.outer(genres, model["classes"]).astype(float)
+    pairs = parents.T @ targets
+    prior = pairs / np.maximum(1, pairs.sum(0))
+    block = np.zeros((len(rows), len(names)))
+    block[keep] = (1 + parents @ prior) * weights
+    old = list(model["second"])
+    offset = len(model["classes"])
+    coef = model["coef"]
+    for j, name in enumerate(names):
+        if name in old:
+            block[:, j] = .5 * (block[:, j] + coef[:, offset + old.index(name)])
+    model.update(second=np.array(names), pairs=pairs,
+                 coef=np.hstack((coef[:, :offset], block, coef[:, offset + len(old):])))
+
+
 def build(root, db):
     import numpy as np
     from .genre_offline import fit, unit, read_model
@@ -104,6 +139,7 @@ def build(root, db):
     audio=unit(np.array([np.frombuffer(r[4],dtype="<f8") for r in rows]))
     dsp=np.array([np.frombuffer(r[5],dtype="<f8") for r in rows])
     model=fit(audio,dsp,[r[1] for r in rows],[r[2] for r in rows],np.ones(len(rows)),[r[3] for r in rows])
+    _blend_secondary(model, rows)
     template=read_model(root/"reference.npz")
     known=dict(zip(template["fingerprints"],zip(template["known"],template["knownSub"],template["sources"])))
     for h,y,s,_,_,_,source,priority in rows:

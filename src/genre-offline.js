@@ -11,7 +11,9 @@ export async function lookupArchive(track, result, duration, signal, online = fa
     const response = await fetch("/api/genre-archive", {
       method: "POST", mode: "same-origin", redirect: "error", signal,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ artist, title, fileName, duration, ...(online ? {online:true} : {}) })
+      body: JSON.stringify({ artist, title, fileName, duration, ...(online ? {
+        online: true, bpm: track.bpm, audioGenre: result.top?.[0]?.genre, confidence: result.confidence
+      } : {}) })
     });
     if (!response.ok) return null;
     const { match } = await response.json();
