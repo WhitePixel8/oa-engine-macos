@@ -4919,24 +4919,38 @@ async function refreshAuthorStatus() {
 }
 
 let authorDraft = "";
+let authorRequest = 0;
+function resetAuthorLab() {
+  ++authorRequest;
+  authorDraft = "";
+  const row = byId("author-lab");
+  row.hidden = true;
+  row.style.display = "none";
+  byId("author-lab-count").textContent = "";
+  byId("author-prepare").disabled = true;
+  byId("author-publish").disabled = true;
+}
+
 async function authorLabAction(action) {
   const row = byId("author-lab");
   const note = byId("author-lab-count");
   const prepare = byId("author-prepare");
   const publish = byId("author-publish");
   const status = byId("genre-transfer-status");
+  if (action === "status") resetAuthorLab();
+  else if (row.hidden) return;
   if (action === "publish" && (!authorDraft || !window.confirm(t("Опубликовать модель для пользователей с доступом?")))) return;
+  const request = ++authorRequest;
   prepare.disabled = publish.disabled = true;
-  if (action === "status") {
-    row.hidden = true;
-    row.style.display = "none";
-  } else {
+  if (action !== "status") {
     status.textContent = action === "prepare" ? t("Обучение модели…") : t("Публикация модели…");
   }
   try {
     const result = await exchangeGenreDatabase("author-" + action, { digest: authorDraft });
+    if (request !== authorRequest) return;
     authorDraft = "";
     if (action === "status") {
+      if (!Number.isSafeInteger(result?.total) || !Number.isSafeInteger(result?.pending)) return;
       row.hidden = false;
       row.style.display = "";
       note.textContent = t("Примеров") + " · " + result.total + " · " + t("Без аудиопрофиля") + " · " + result.pending;
@@ -4948,11 +4962,14 @@ async function authorLabAction(action) {
       status.textContent = t("Модель опубликована") + " · " + result.version.slice(0, 12);
     }
   } catch (error) {
-    authorDraft = "";
-    if (action !== "status" || !/Только для владельца|Нет локальной авторской базы/.test(error.message)) status.textContent = error.message;
+    if (request !== authorRequest) return;
+    resetAuthorLab();
+    if (action !== "status") status.textContent = error.message;
   } finally {
-    prepare.disabled = false;
-    publish.disabled = !authorDraft;
+    if (request === authorRequest && !row.hidden) {
+      prepare.disabled = false;
+      publish.disabled = !authorDraft;
+    }
   }
 }
 
@@ -9382,6 +9399,11 @@ function wireEvents() {
       await transferGenres("unload");
     }
   });
+  document.addEventListener("oa:account-changed", () => {
+    resetAuthorLab();
+    byId("genre-transfer-status").textContent = "";
+  });
+  elements.localDataDialog.addEventListener("close", resetAuthorLab);
   byId("author-prepare").addEventListener("click", () => void authorLabAction("prepare"));
   byId("author-publish").addEventListener("click", () => void authorLabAction("publish"));
   byId("export-genre-database").addEventListener("click", () => void transferGenres("export"));

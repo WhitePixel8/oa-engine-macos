@@ -516,7 +516,13 @@ function blockDrops() {
   }
 }
 
+let lastIdentity = "";
 function renderAccountButton() {
+  const identity = state.signedIn && !state.offline && state.account?.active ? state.account.email : "";
+  if (identity !== lastIdentity) {
+    lastIdentity = identity;
+    document.dispatchEvent(new Event("oa:account-changed"));
+  }
   const button = document.getElementById("open-account");
   if (!button) return;
   button.dataset.state = !state.signedIn ? "out" : isActive() ? "active" : "inactive";

@@ -83,9 +83,11 @@ def record(root, examples):
 
 def confirm(agent, examples):
     root=location()
-    if root is None or check(agent) is None:
+    if root is None or not agent:
         return None
-    with _lock:
+    with agent._lock, _lock:
+        if check(agent, True) is None:
+            return None
         try:
             return record(root,examples)
         except (sqlite3.Error,OSError) as exc:
@@ -163,8 +165,13 @@ def build(root, db):
 
 def action(agent, op, payload):
     root=location()
-    if root is None:
+    if root is None or not agent:
         return 403, {"error":"Нет локальной авторской базы."}
+    with agent._lock:
+        return _authorized_action(root, agent, op, payload)
+
+
+def _authorized_action(root, agent, op, payload):
     rights=check(agent,True)
     if rights is None:
         return 403, {"error":"Только для владельца."}
