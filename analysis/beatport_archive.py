@@ -44,8 +44,8 @@ def _related_result(hit, ms, data, explicit):
     comparable = all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in (bpm, other))
     if comparable and abs(bpm - other) > 2:
         return None
-    # Without a tempo or an explicit version, require stronger audio evidence.
-    if (not comparable or not explicit) and data.get("confidence") not in ("medium", "high"):
+    # Without a tempo, require stronger audio evidence.
+    if not comparable and data.get("confidence") not in ("medium", "high"):
         return None
     return dict(match, matchType="version-family", confidence="high" if explicit and comparable else "medium")
 

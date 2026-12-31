@@ -144,6 +144,8 @@ export function canResolveGenreLocally(track) {
 }
 
 export function canApplyOnlineGenre(track, confidence, fromArtistProfile = false, sources = []) {
+  const reference = track?.genreResult?.offlineV2?.reference;
+  if (["corrected", "accepted", "reviewed"].includes(reference?.source)) return false;
   if (track?.genreOrigin === "archive" &&
       (!["medium", "high"].includes(confidence) || fromArtistProfile ||
        !sources.some(source => source !== "local" && source !== "profile"))) return false;

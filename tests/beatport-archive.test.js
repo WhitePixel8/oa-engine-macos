@@ -59,3 +59,10 @@ test("family lookup uses sound and tempo locally, remains provisional", async t 
   assert.equal(track.genreVerified,false);
   assert.equal(autoConfirmGenreTracks([track]).acceptedCount,0);
 });
+
+test("later online votes cannot overwrite an exact author decision", () => {
+  for (const source of ["corrected","accepted","reviewed"]) {
+    const track = {genreOrigin:"model",genreResult:{offlineV2:{reference:{source,genre:"House"}}}};
+    assert.equal(canApplyOnlineGenre(track,"high",false,["beatport"]),false);
+  }
+});

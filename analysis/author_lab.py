@@ -28,6 +28,7 @@ UPSERT = """INSERT INTO samples VALUES(?,?,?,?,?,?,?,?)
  ON CONFLICT(fingerprint) DO UPDATE SET genre=excluded.genre,sub=excluded.sub,
  family=excluded.family,audio=coalesce(excluded.audio,audio),dsp=coalesce(excluded.dsp,dsp),
  source=excluded.source,priority=excluded.priority WHERE excluded.priority>=samples.priority
+ AND (samples.source<>'corrected' OR excluded.source='corrected')
  AND (samples.genre<>excluded.genre OR samples.sub<>excluded.sub OR samples.priority<>excluded.priority
  OR (samples.audio IS NULL AND excluded.audio IS NOT NULL))"""
 
