@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.0.17",
+    "date": "2026-12-31",
+    "changes": [
+      "Improved genre matching across track versions and fixed minor issues."
+    ]
+  },
+  {
     "version": "1.0.16",
     "date": "2026-12-31",
     "changes": [

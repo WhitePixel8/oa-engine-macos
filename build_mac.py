@@ -14,7 +14,7 @@ app=res/'app'
 mac.mkdir(parents=True,exist_ok=True)
 app.mkdir(parents=True,exist_ok=True)
 version=json.loads(Path('package.json').read_text())['version']
-(dest/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='O.A. Engine',CFBundleDisplayName='O.A. Engine',CFBundleExecutable='OAEngine',CFBundleIdentifier='org.oaengine.mac',CFBundlePackageType='APPL',CFBundleVersion=os.getenv("OA_BUILD_NUMBER","109.27"),CFBundleShortVersionString=version,CFBundleIconFile='oa.icns',NSHighResolutionCapable=True,NSAppTransportSecurity={'NSAllowsLocalNetworking':True})))
+(dest/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='O.A. Engine',CFBundleDisplayName='O.A. Engine',CFBundleExecutable='OAEngine',CFBundleIdentifier='org.oaengine.mac',CFBundlePackageType='APPL',CFBundleVersion=os.getenv("OA_BUILD_NUMBER","109.28"),CFBundleShortVersionString=version,CFBundleIconFile='oa.icns',NSHighResolutionCapable=True,NSAppTransportSecurity={'NSAllowsLocalNetworking':True})))
 subprocess.run(['sips','-s','format','icns','src/oa.ico','--out',str(res/'oa.icns')],check=False)
 def copy(a,b,*exclude):
     shutil.copytree(a,b,symlinks=True,dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__','._*','.DS_Store','*.dll','*.exe','*.jar','.git',*exclude))
