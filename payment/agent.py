@@ -132,7 +132,7 @@ class RemoteBackend(PlatformReporter):
         if token:
             request.add_header("Authorization", "Bearer " + token)
         try:
-            with urllib.request.urlopen(request, timeout=90 if route.endswith(("/author-model", "/author-publish")) else 15) as response:
+            with urllib.request.urlopen(request, timeout=90 if route.endswith(("/author-model", "/author-publish")) else 2.5 if route.endswith("/genre-catalog") else 15) as response:
                 result = json.loads(response.read() or b"{}")
                 self.record_success(route, response.status)
                 return response.status, result
@@ -255,6 +255,8 @@ class AccountAgent:
                 self._session.pop("offline", None)
                 self._checked_at = time.time()
                 self._save()
+                from .author_model import schedule_update
+                schedule_update(self)
             elif status == 401:
                 self._forget()
             elif status == 0 or status >= 500:  # server unreachable or broken: keep working inside the grace period
@@ -424,7 +426,11 @@ class AccountAgent:
             if not email:
                 return 403, {"error": "Войдите в аккаунт."}
             try:
-                self.model_file(email).unlink(missing_ok=True)
+                path = self.model_file(email)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.with_suffix(".disabled").touch()
+                path.unlink(missing_ok=True)
+                path.with_suffix(".version").unlink(missing_ok=True)
             except OSError:
                 return 500, {"error": "Не удалось удалить локальную модель автора."}
             self._author = None

@@ -64,7 +64,7 @@ export function getTrackAnalysisState(track) {
   const onlineSure = track?.genreOrigin === "hybrid" && Boolean(track?.hybridResult?.final_genre) && track?.hybridResult?.genre_confidence !== "low";
   if (track?.analysisStatus === "review" || (track?.genreResult?.confidence === "low" && !track?.genreVerified && !onlineSure)) return "review";
   // ...and the plain model's guess on its own is never a finished genre: it stays visible as a suggestion, the user decides by ear
-  if (track?.genreOrigin === "model" && track?.genre && !track?.genreVerified && isAnalysisTaskDone(track, "genre")) return "review";
+  if (["model", "archive"].includes(track?.genreOrigin) && track?.genre && !track?.genreVerified && isAnalysisTaskDone(track, "genre")) return "review";
   // the genre search has finished without a sure answer (nothing found, or only a weak guess): the user decides by ear
   // the genre check is done but no final genre came out of it (the model only fills "local genre"; the final one comes from the
   // sources): the track needs the user's ear, it is not "checked"

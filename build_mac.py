@@ -14,7 +14,7 @@ app=res/'app'
 mac.mkdir(parents=True,exist_ok=True)
 app.mkdir(parents=True,exist_ok=True)
 version=json.loads(Path('package.json').read_text())['version']
-(dest/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='O.A. Engine',CFBundleDisplayName='O.A. Engine',CFBundleExecutable='OAEngine',CFBundleIdentifier='org.oaengine.mac',CFBundlePackageType='APPL',CFBundleVersion=os.getenv("OA_BUILD_NUMBER","109.26"),CFBundleShortVersionString=version,CFBundleIconFile='oa.icns',NSHighResolutionCapable=True,NSAppTransportSecurity={'NSAllowsLocalNetworking':True})))
+(dest/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleName='O.A. Engine',CFBundleDisplayName='O.A. Engine',CFBundleExecutable='OAEngine',CFBundleIdentifier='org.oaengine.mac',CFBundlePackageType='APPL',CFBundleVersion=os.getenv("OA_BUILD_NUMBER","109.27"),CFBundleShortVersionString=version,CFBundleIconFile='oa.icns',NSHighResolutionCapable=True,NSAppTransportSecurity={'NSAllowsLocalNetworking':True})))
 subprocess.run(['sips','-s','format','icns','src/oa.ico','--out',str(res/'oa.icns')],check=False)
 def copy(a,b,*exclude):
     shutil.copytree(a,b,symlinks=True,dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__','._*','.DS_Store','*.dll','*.exe','*.jar','.git',*exclude))
@@ -28,7 +28,7 @@ for name in ['src/vendor','src/models','ai-models']:
 if not (app/'ai-models/apollo/LICENSE').is_file(): raise FileNotFoundError('Missing Apollo license')
 shutil.copy2('analysis/cue_sequence.npz',app/'analysis-cue.npz')
 for source in ['mac_library.py','app_paths.py','server.py','desktop_app.py','webbundle.py','updater.py',*Path('analysis').glob('*.py'),*(Path('payment')/(name+'.py') for name in
-    '__init__ agent author_model config ed25519 genre_database genre_example license mac_store secure shipped'.split())]:
+    '__init__ agent author_model catalog_client config ed25519 genre_database genre_example license mac_store secure shipped'.split())]:
     source=Path(source)
     if source.name.startswith(('test_', 'admin.')) or str(source)=='payment/server.py':continue
     target=app/source.with_suffix('.pyc')

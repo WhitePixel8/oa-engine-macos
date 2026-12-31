@@ -143,7 +143,10 @@ export function canResolveGenreLocally(track) {
   return track.genreVerified === true || ["exact", "source-exact", "automatic"].includes(track.genreResult?.learningMatch?.type);
 }
 
-export function canApplyOnlineGenre(track, confidence, fromArtistProfile = false) {
+export function canApplyOnlineGenre(track, confidence, fromArtistProfile = false, sources = []) {
+  if (track?.genreOrigin === "archive" &&
+      (!["medium", "high"].includes(confidence) || fromArtistProfile ||
+       !sources.some(source => source !== "local" && source !== "profile"))) return false;
   // a weak answer stays out, except the artists' Beatport style over the plain zero-shot model: on 521 of the user's labelled tracks
   // its first genre was right 3.6% of the time (Baile funk first on 87 of them), whatever confidence it reported
   return (confidence !== "low" || (fromArtistProfile && track?.genreOrigin === "model"))

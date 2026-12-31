@@ -29,13 +29,13 @@ def derive(secret, nonce):
     return HKDF(algorithm=hashes.SHA256(),length=32,salt=nonce,info=b"oa-author-model-v1").derive(secret)
 
 
-def install(agent):
+def install(agent, automatic_for=None):
     from cryptography.hazmat.primitives.asymmetric import x25519
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from . import secure
     from analysis.genre_offline import read_model
-    account=agent.refresh(force=True).get("account") or {}
+    account=agent.refresh(force=automatic_for is None).get("account") or {}
     email=account.get("email")
     if not email or not account.get("pack"):
         return 403, {"error":"Войдите в аккаунт с доступом к модели."}
@@ -57,7 +57,14 @@ def install(agent):
         with agent._lock:
             if (agent._session.get("account") or {}).get("email")!=email:
                 raise ValueError("Account changed")
-            atomic_bytes(agent.model_file(email),sealed)
+            path = agent.model_file(email)
+            disabled = path.with_suffix(".disabled")
+            if automatic_for and (email != automatic_for or disabled.exists()):
+                return 409, {"error": "Automatic update cancelled"}
+            atomic_bytes(path,sealed)
+            if not automatic_for:
+                disabled.unlink(missing_ok=True)
+            atomic_bytes(path.with_suffix(".version"),hashlib.sha256(raw).hexdigest().encode("ascii"))
             agent._author=(email,model)
         return 200,agent.state()
     except Exception:
@@ -95,3 +102,42 @@ def current(agent):
             return model
         except Exception:
             return None
+
+def schedule_update(agent):
+    """Check the published digest in the background after a licensed refresh."""
+    import threading
+    import time
+    account = agent._session.get("account") or {}
+    email = account.get("email")
+    if (agent.backend.mode != "remote" or not email
+            or not account.get("pack") or not account.get("active")):
+        return
+    path = agent.model_file(email)
+    disabled = path.with_suffix(".disabled")
+    if disabled.exists() or getattr(agent, "_sync_running", False):
+        return
+    if getattr(agent, "_sync_email", None) == email and time.monotonic() < agent._sync_next:
+        return
+    agent._sync_running = True
+    agent._sync_email = email
+    agent._sync_next = time.monotonic()+900
+
+    def run():
+        try:
+            status, data = agent._signed_in("POST","genre-catalog",{"manifest": True})
+            version = data.get("version","")
+            if status != 200 or len(version)!=64:
+                return
+            marker = path.with_suffix(".version")
+            if not path.is_file() or not marker.exists() or marker.read_text("ascii") != version:
+                status, _ = install(agent, automatic_for=email)
+                if status != 200:
+                    return
+            agent._sync_next = time.monotonic()+21600
+        except Exception:
+            # A failed optional sync must not invalidate an existing offline model.
+            return
+        finally:
+            agent._sync_running = False
+
+    threading.Thread(target=run, name="author-sync", daemon=True).start()

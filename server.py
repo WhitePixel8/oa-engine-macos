@@ -94,7 +94,7 @@ SYSTEM_RESOURCES_ENDPOINT = "/api/system/resources"
 SYSTEM_METRICS_ENDPOINT = "/api/system/metrics"
 SCANNER_JOBS_ENDPOINT = "/api/scanner/jobs"
 SCANNER_AUDIO_ENDPOINT = "/api/scanner/audio"
-APP_VERSION = "1.0.15"  # raise it for every release; programs older than the version set in the owner's panel show "update available"
+APP_VERSION = "1.0.16"  # raise it for every release; programs older than the version set in the owner's panel show "update available"
 MAX_JSON_BODY = 64 * 1024
 MAX_SUPPORT_LOG = 20_000  # characters of the program's own output attached to a bug report
 MAX_BACKUP_BODY = 100 * 1024 * 1024
@@ -814,6 +814,23 @@ class LocalAppHandler(SimpleHTTPRequestHandler):
                 self._send_json(403, {"error": "This endpoint only accepts same-origin loopback requests."})
                 return
             self._handle_scanner_audio_upload()
+            return
+        if request_path == "/api/genre-archive":
+            if not self._is_same_origin_loopback_request():
+                self._send_json(403, {"error": "Local requests only."})
+                return
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if self.headers.get_content_type() != "application/json" or not 0 < size <= 8192:
+                    raise ValueError
+                data = json.loads(self.rfile.read(size))
+                if not isinstance(data, dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                self._send_json(400, {"error": "Invalid catalog request"})
+                return
+            from analysis.beatport_archive import lookup
+            self._send_json(200, {"match": lookup(data, agent=ACCOUNT)})
             return
         if request_path == "/api/genre-profile":
             if not self._is_same_origin_loopback_request():

@@ -1,5 +1,38 @@
 import { canonicalGenreName } from "./genre-taxonomy.js";
 
+// Preserve the independent audio ranking for review and feedback. Metadata
+// matches are provisional even when the sound model itself is confident.
+export async function lookupArchive(track, result, duration, signal, online = false) {
+  if (track.isAcapella || track.genreVerified || result.learningMatch || result.offlineV2?.reference ||
+      ["manual", "accepted", "embedded"].includes(track.genreOrigin) || !(duration > 0) ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(globalThis.location?.hostname)) return null;
+  const { artist, title, fileName } = track;
+  try {
+    const response = await fetch("/api/genre-archive", {
+      method: "POST", mode: "same-origin", redirect: "error", signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ artist, title, fileName, duration, ...(online ? {online:true} : {}) })
+    });
+    if (!response.ok) return null;
+    const { match } = await response.json();
+    if (track.artist !== artist || track.title !== title || track.fileName !== fileName ||
+        !match?.genre || !Number.isInteger(match.trackId)) return null;
+    return match;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return null;
+  }
+}
+
+export function applyArchive(track, match) {
+  if (!match || track.genreVerified || ["manual", "accepted", "embedded"].includes(track.genreOrigin)) return false;
+  track.genre = match.genre;
+  track.genreSecondary = match.secondary || "";
+  track.genreOrigin = "archive";
+  track.genreVerified = false;
+  return true;
+}
+
 // The desktop scanner already enriches its own audio. Browser decoding goes to
 // the same loopback service only, never to a catalogue or a remote deployment.
 export async function enrichBrowserResult(result, samples, sampleRate, signal, fingerprint = "") {

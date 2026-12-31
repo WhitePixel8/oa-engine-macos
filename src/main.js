@@ -18,7 +18,7 @@ import { isSupportedAudioFile } from "./audio-formats.js";
 import { isConvertibleInput, readAudioFormat } from "./audio-format.js";
 import { AUDIO_ANALYSIS_TASKS, getTrackAnalysisState, mergeAutoCues, pendingAnalysisTasks, processAnalysisEntry, recoverInterruptedAnalysis, TASK_LABELS } from "./analysis-workflow.js";
 import { evaluateGenreCorrections } from "./genre-evaluation.js";
-import { combineGenreRanks, enrichBrowserResult, describeProfile } from "./genre-offline.js";
+import { combineGenreRanks, enrichBrowserResult, describeProfile, lookupArchive, applyArchive } from "./genre-offline.js";
 import { exportFolderForTrack, requiresGenreReview, summarizeExportPlan } from "./export-plan.js";
 import { classifyAudioSamplesInWorker, configureGenreComputeMode } from "./genre-analysis-pool.js";
 import { autoConfirmGenreTracks, applyGenrePairToTracks, confirmGenreTracks, useLocalGenreTracks } from "./genre-batch.js";
@@ -1184,6 +1184,8 @@ async function analyzeGenreWithMemory(track, analysis, signal = null, progressCe
     await enrichBrowserResult(result, analysis.samples, analysis.sampleRate, signal, track.audioFingerprint);
   }
   if (!result.learningMatch) combineGenreRanks(result);
+  result.archive = await lookupArchive(track, result, analysis.duration || track.duration, signal, analysisSourcePreferences.beatport);
+  throwIfAnalysisAborted(signal);
   track.genreResult = result;
   track.analysisError = "";
   const learnedLocalGenre = ["exact", "accepted-exact", "source-exact", "automatic"].includes(result.learningMatch?.type)
@@ -1206,10 +1208,12 @@ async function analyzeGenreWithMemory(track, analysis, signal = null, progressCe
       track.genreSecondary = learned.secondary || "";
       track.genreOrigin = "learning";
       track.genreVerified = false;
+    } else if (result.archive) {
+      applyArchive(track, result.archive);
     } else if (track.genreOrigin !== "embedded" && result.top?.[0]) {
       // an unsure zero-shot guess is dropped; the personal ranking is kept even when unsure (its family is right 91% of the time)
       if (result.confidence === "low" && !result.zeroShotTop) {
-        if (["model", "learning"].includes(track.genreOrigin)) {
+        if (["model", "learning", "archive"].includes(track.genreOrigin)) {
           track.genre = "";
           track.genreSecondary = "";
         }
@@ -1876,6 +1880,7 @@ function genreOriginLabel(track) {
   if (track.genreOrigin === "learning") return "локальная база";
   if (track.genreOrigin === "library") return "из диджейской базы";
   if (track.genreOrigin === "model") return "локальная модель";
+  if (track.genreOrigin === "archive") return "локальный каталог Beatport";
   if (track.genreOrigin === "embedded") return "тег файла";
   return track.genre ? "источник не указан" : "";
 }
@@ -3411,6 +3416,8 @@ function renderDetails() {
     ? t("Онлайн-сверка") + " · " + t("В очереди")
     : track.hybridStatus === "searching"
     ? "ГИБРИД · СВЕРКА В ФОНЕ"
+    : track.genreOrigin === "archive"
+    ? "BEATPORT · ЛОКАЛЬНЫЙ КАТАЛОГ"
     : track.hybridStatus === "local"
     ? "ЖАНР · ЛОКАЛЬНАЯ ПАМЯТЬ"
     : track.hybridResult
@@ -3493,6 +3500,11 @@ function renderDetails() {
       elements.confidenceNote.textContent += " Совпадение файла · " + origin + " · " + [ref.genre, ref.secondary].filter(Boolean).join(" | ") + ".";
     }
     elements.confidenceNote.textContent += " Прогноз по звуку · " + result.offlineV2.top.slice(0, 3).map(x => x.genre).join(" / ") + ".";
+  }
+  if (result?.archive) {
+    const { genre, secondary, trackId } = result.archive;
+    elements.confidenceNote.textContent += " Архив Beatport №" + trackId + " · " +
+      [genre, secondary].filter(Boolean).join(" | ") + " · совпадение по метаданным.";
   }
   if (result?.offlineError) elements.confidenceNote.textContent += " Профиль недоступен: " + result.offlineError;
   if (track.analysisPerformance && Number.isFinite(track.analysisPerformance.totalMs)) {
@@ -7917,10 +7929,11 @@ const catalogue = createCatalogueQueue({
     track.hybridResultAt = Date.now();
     track.analysisTasks ??= {};
     if (result.final_genre) {
-      if (canApplyOnlineGenre(track, result.genre_confidence, Boolean(result.genre_evidence?.pairs?.[0]?.sources?.includes("profile")))) {
+      const voters = result.genre_evidence?.pairs?.[0]?.sources || result.sources_used || [];
+      if (canApplyOnlineGenre(track, result.genre_confidence, voters.includes("profile"), voters)) {
         const previous = track.genre;
         track.genre = result.final_genre;
-        track.genreSecondary = result.final_secondary_genre || (previous && previous !== result.final_genre
+        track.genreSecondary = result.final_secondary_genre || (track.genreOrigin !== "archive" && previous && previous !== result.final_genre
           && getGenreFamily(previous) === getGenreFamily(result.final_genre) ? previous : "");
         if (track.genreSecondary === track.genre) track.genreSecondary = "";
         track.genreOrigin = "hybrid";
